@@ -1,0 +1,53 @@
+---
+- name: Install Node.js and npm
+  apt:
+    name:
+      - nodejs
+      - npm
+    state: present
+
+- name: Create result service directory
+  file:
+    path: "{{ app_directory }}/result"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Extract result service
+  unarchive:
+    src: "{{ playbook_dir }}/result.tar"
+    dest: "{{ app_directory }}"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    remote_src: yes
+
+- name: Install result service dependencies
+  npm:
+    path: "{{ app_directory }}/result"
+    state: present
+  become_user: "{{ app_user }}"
+
+- name: Copy systemd service file
+  template:
+    src: result.service
+    dest: /etc/systemd/system/result.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - reload systemd
+    - restart result
+
+- name: Enable and start result service
+  systemd:
+    name: result
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for result service to be ready
+  wait_for:
+    port: "{{ result_port }}"
+    host: localhost
+    timeout: 30

@@ -1,0 +1,36 @@
+---
+- name: Deploy Poll Application
+  hosts: all
+  become: yes
+  roles:
+    - base
+
+- name: Deploy Redis
+  hosts: redis
+  become: yes
+  roles:
+    - redis
+
+- name: Deploy PostgreSQL
+  hosts: postgresql
+  become: yes
+  roles:
+    - postgresql
+
+- name: Deploy Poll Service
+  hosts: poll
+  become: yes
+  roles:
+    - poll
+
+- name: Deploy Worker Service
+  hosts: worker
+  become: yes
+  roles:
+    - worker
+
+- name: Deploy Result Service
+  hosts: result
+  become: yes
+  roles:
+    - result

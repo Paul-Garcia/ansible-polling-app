@@ -1,0 +1,63 @@
+---
+- name: Install Python 3 and pip
+  apt:
+    name:
+      - python3
+      - python3-pip
+      - python3-venv
+    state: present
+
+- name: Create poll service directory
+  file:
+    path: "{{ app_directory }}/poll"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Extract poll service
+  unarchive:
+    src: "{{ playbook_dir }}/poll.tar"
+    dest: "{{ app_directory }}"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    remote_src: yes
+
+- name: Install python3-venv package
+  apt:
+    name: python3-venv
+    state: present
+
+- name: Create Python virtual environment for poll service
+  command: python3 -m venv "{{ app_directory }}/poll/venv"
+  args:
+    creates: "{{ app_directory }}/poll/venv"
+
+- name: Install poll service dependencies
+  pip:
+    requirements: "{{ app_directory }}/poll/requirements.txt"
+    virtualenv: "{{ app_directory }}/poll/venv"
+
+- name: Copy systemd service file
+  template:
+    src: poll.service
+    dest: /etc/systemd/system/poll.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - reload systemd
+    - restart poll
+
+- name: Enable and start poll service
+  systemd:
+    name: poll
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for poll service to be ready
+  wait_for:
+    port: "{{ poll_port }}"
+    host: localhost
+    timeout: 30

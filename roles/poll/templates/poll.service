@@ -1,0 +1,20 @@
+[Unit]
+Description=Poll Web Client
+After=network.target
+
+[Service]
+Type=simple
+User={{ app_user }}
+Group={{ app_user }}
+WorkingDirectory={{ app_directory }}/poll
+Environment=FLASK_APP=app.py
+Environment=FLASK_ENV=production
+Environment=REDIS_HOST={{ redis_host }}
+Environment=REDIS_PORT={{ redis_port }}
+Environment=PORT={{ poll_port }}
+ExecStart={{ app_directory }}/poll/venv/bin/python -m flask run --host=0.0.0.0 --port={{ poll_port }}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

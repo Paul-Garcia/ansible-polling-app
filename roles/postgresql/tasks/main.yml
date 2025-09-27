@@ -1,0 +1,77 @@
+---
+- name: Install PostgreSQL
+  apt:
+    name:
+      - postgresql
+      - postgresql-client
+      - postgresql-contrib
+      - python3-psycopg2
+    state: present
+
+- name: Start and enable PostgreSQL service
+  systemd:
+    name: postgresql
+    enabled: yes
+    state: started
+
+- name: Wait for PostgreSQL to be ready
+  wait_for:
+    port: 5432
+    host: localhost
+    timeout: 30
+
+- name: Copy PostgreSQL authentication configuration
+  copy:
+    src: pg_hba.conf
+    dest: /etc/postgresql/16/main/pg_hba.conf
+    owner: postgres
+    group: postgres
+    mode: '0640'
+    backup: yes
+  notify: restart postgresql
+
+- name: Configure PostgreSQL to listen on all addresses
+  lineinfile:
+    path: /etc/postgresql/16/main/postgresql.conf
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = '*'"
+    backup: yes
+  notify: restart postgresql
+
+- name: Create PostgreSQL user polluser
+  postgresql_user:
+    name: "{{ postgresql_user }}"
+    password: "{{ postgresql_password }}"
+    state: present
+    login_host: localhost
+    login_user: postgres
+    login_password: ""
+    login_unix_socket: /var/run/postgresql
+
+- name: Create PostgreSQL database polluser
+  postgresql_db:
+    name: "{{ postgresql_database }}"
+    owner: "{{ postgresql_user }}"
+    state: present
+    login_host: localhost
+    login_user: postgres
+    login_password: ""
+    login_unix_socket: /var/run/postgresql
+
+- name: Grant privileges to polluser
+  shell: |
+    psql -d "{{ postgresql_database }}" -c "
+    GRANT CONNECT ON DATABASE {{ postgresql_database }} TO {{ postgresql_user }};
+    GRANT USAGE ON SCHEMA public TO {{ postgresql_user }};
+    GRANT CREATE ON SCHEMA public TO {{ postgresql_user }};
+    "
+  args:
+    creates: /tmp/postgres_privileges_set
+  become_user: postgres
+
+- name: Execute schema SQL
+  shell: psql -h localhost -U "{{ postgresql_user }}" -d "{{ postgresql_database }}" -f "{{ role_path }}/files/schema.sql"
+  environment:
+    PGPASSWORD: "{{ postgresql_password }}"
+  args:
+    creates: /tmp/postgres_schema_set

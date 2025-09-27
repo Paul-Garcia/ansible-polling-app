@@ -1,0 +1,62 @@
+---
+- name: Install Java 17
+  apt:
+    name:
+      - openjdk-17-jdk
+      - maven
+    state: present
+
+- name: Create worker service directory
+  file:
+    path: "{{ app_directory }}/worker"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0755'
+
+- name: Extract worker service
+  unarchive:
+    src: "{{ playbook_dir }}/worker.tar"
+    dest: "{{ app_directory }}"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    remote_src: yes
+
+- name: Build worker service
+  command: mvn clean package
+  args:
+    chdir: "{{ app_directory }}/worker"
+    creates: "{{ app_directory }}/worker/target/worker-1.0-SNAPSHOT.jar"
+  become_user: "{{ app_user }}"
+
+- name: Copy built JAR to service directory
+  shell: |
+    find {{ app_directory }}/worker/target -name "*.jar" -not -name "*-sources.jar" -exec cp {} {{ app_directory }}/worker/worker.jar \;
+  args:
+    creates: "{{ app_directory }}/worker/worker.jar"
+  become_user: "{{ app_user }}"
+
+- name: Set ownership of worker.jar
+  file:
+    path: "{{ app_directory }}/worker/worker.jar"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: '0644'
+
+- name: Copy systemd service file
+  template:
+    src: worker.service
+    dest: /etc/systemd/system/worker.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - reload systemd
+    - restart worker
+
+- name: Enable and start worker service
+  systemd:
+    name: worker
+    enabled: yes
+    state: started
+    daemon_reload: yes
